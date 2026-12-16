@@ -577,12 +577,15 @@ async function viewRuns() {
   $("#dry").onclick = async () => { try { await runWorkflow(true); toast("Testlauf gestartet."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
   $("#reload").onclick = async () => { await loadAll(); toast("Daten neu geladen."); viewRuns(); };
   try {
-    const { workflow_runs } = await gh(repoPath("actions/workflows/check.yml/runs?per_page=8"));
+    // alle Workflows: stündliche Prüfung, von Hand gestartete Läufe und Zeitreise-Schritte
+    const { workflow_runs } = await gh(repoPath("actions/runs?per_page=15"));
+    const kind = r => r.path?.endsWith("zeitreise.yml") || r.name === "Zeitreise-Test" ? "Zeitreise"
+      : r.event === "schedule" ? "stündlich" : "von Hand";
     const word = r => r.status !== "completed" ? ["läuft …", ""] : r.conclusion === "success" ? ["ok", "ok"] : [r.conclusion === "cancelled" ? "abgebrochen" : "Fehler", "bad"];
     $("#runs").innerHTML = workflow_runs.map(r => { const [w, c] = word(r); const d = new Date(r.created_at);
       return `<div class="row"><div class="top"><div>${d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}
         ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr
-        <span class="muted small">· ${r.event === "schedule" ? "stündlich" : "von Hand"}</span></div>
+        <span class="muted small">· ${kind(r)}</span></div>
         <span class="tag ${c}">${w}</span></div>
         <a class="small" href="${esc(r.html_url)}" target="_blank" rel="noopener">Protokoll ansehen</a></div>`; }).join("") || `<p class="empty">Noch keine Läufe.</p>`;
   } catch (e) { $("#runs").innerHTML = `<p class="tag bad">${esc(e.message)}</p>`; }
