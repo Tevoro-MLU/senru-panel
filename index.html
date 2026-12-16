@@ -326,13 +326,15 @@ function viewCast() {
   $("#main").innerHTML = `
     <h2>Cast</h2>
     <p class="lead">Angekündigte Spiele. Wählt ein Observer in der Discord-Umfrage „Ich streame“, bekommt die
-    Ankündigung das Twitch-Logo, und der Caster erhält eine Absage-Umfrage. Sagt er dort ab, verschwindet das Logo
-    wieder und die Observer werden gefragt, wer übernimmt. Hier kannst du das auch von Hand festlegen.</p>
+    Ankündigung das Twitch-Logo, die Caster bekommen ihre Umfrage und der Observer eine Absage-Umfrage. Sagt er ab,
+    wird das Logo durchgestrichen, die Caster-Umfrage geschlossen und Observer und Caster werden informiert.
+    Kurz vor Spielbeginn kommen die OP.GG-Links in den Caster-Channel. Hier kannst du den Stream auch von Hand festlegen.</p>
     ${list.length ? list.map(([key, m]) => `
       <div class="row">
         <div class="top">
           <div class="vs">${esc(m.info.team)} <span class="muted">vs.</span> ${esc(m.info.opp)}</div>
-          ${m.stream?.live ? `<span class="tag live">Twitch-Logo an</span>` : `<span class="tag">kein Stream</span>`}
+          ${m.stream?.live ? `<span class="tag live">Twitch-Logo an</span>` : m.stream?.badge === "off"
+            ? `<span class="tag bad">Stream abgesagt</span>` : `<span class="tag">kein Stream</span>`}
         </div>
         <div class="muted">${esc(m.info.title)} · ${esc(m.info.when)} Uhr · <a href="${esc(m.info.url)}" target="_blank" rel="noopener">Match</a></div>
         <div class="seg" data-key="${esc(key)}">
@@ -340,8 +342,10 @@ function viewCast() {
           <button data-v="yes" class="${mode(key) === "yes" ? "on" : ""}">Stream ja</button>
           <button data-v="no" class="${mode(key) === "no" ? "on" : ""}">Stream nein</button>
         </div>
-        ${m.stream?.casters?.length ? `<div class="small" style="margin-top:6px">Streamt: ${m.stream.casters.map(esc).join(", ")}</div>` : ""}
-        ${m.stream?.dropped?.length || m.stream?.notes?.length ? `<div class="small muted" style="margin-top:6px">Ein Caster hat abgesagt.</div>` : ""}
+        ${m.stream?.observers?.length ? `<div class="small" style="margin-top:6px">Streamt: ${m.stream.observers.map(esc).join(", ")}</div>` : ""}
+        ${m.stream?.cast ? `<div class="small" style="margin-top:6px">Caster: ${m.stream.cast.names?.length
+            ? m.stream.cast.names.map(esc).join(", ") : `${m.stream.cast.count || 0} Zusage(n)`}</div>` : ""}
+        ${m.opgg ? `<div class="small muted" style="margin-top:6px">OP.GG-Links sind im Caster-Channel${m.opgg.final ? " (Aufstellungen final)" : ""}.</div>` : ""}
         ${!m.stream?.poll ? `<div class="small muted" style="margin-top:6px">Keine Umfrage gestartet (Observer-Webhook fehlt?)</div>` : ""}
       </div>`).join("") : `<p class="empty">Gerade ist kein Spiel angekündigt.</p>`}
     ${ask.length ? `<h3>Warten auf deine Entscheidung</h3>
@@ -452,10 +456,12 @@ const FIELDS = [
   ["announce_days_ahead", "number", "Ankündigen ab … Tage vor dem Spiel", "0 = sofort, sobald der Termin bestätigt ist"],
   ["post_announcements", "bool", "Ankündigungen posten"],
   ["post_results", "bool", "Ergebnisse posten"],
-  ["announce_mention", "text", "Rolle bei Ankündigungen pingen", "als <@&Rollen-ID>, leer = niemand"],
+  ["announce_mention", "text", "Rolle bei Ankündigungen pingen", "Rollen-ID (Zahl) einfügen, leer = niemand. Die Rolle muss in Discord erwähnbar sein (Servereinstellungen → Rollen → „Erlauben, dass jeder diese Rolle @erwähnt“).", "role"],
   ["decide_hours_before", "number", "Ohne Termin-Einigung nachfragen … Stunden vorher"],
-  ["decide_mention", "text", "Bei Rückfragen pingen", "deine ID als <@123456789>"],
-  ["observer_mention", "text", "Observer bei der Stream-Umfrage pingen", "Rolle als <@&Rollen-ID>, leer = niemand"],
+  ["decide_mention", "text", "Bei Rückfragen pingen", "deine Nutzer-ID (Zahl)", "user"],
+  ["observer_mention", "text", "Observer-Rolle pingen", "Bei der Stream-Umfrage, bei Absagen und wenn ein Spiel ausfällt. Rollen-ID (Zahl) einfügen, leer = niemand. Die Rolle muss in Discord erwähnbar sein (Servereinstellungen → Rollen → „Erlauben, dass jeder diese Rolle @erwähnt“).", "role"],
+  ["caster_mention", "text", "Caster-Rolle pingen", "Wenn ein Observer streamt (Caster-Umfrage), absagt oder ein Spiel ausfällt. Rollen-ID (Zahl) einfügen, leer = niemand. Die Rolle muss in Discord erwähnbar sein (Servereinstellungen → Rollen → „Erlauben, dass jeder diese Rolle @erwähnt“).", "role"],
+  ["opgg_minutes_before", "number", "OP.GG-Links … Minuten vor Spielbeginn", "Der Bot läuft stündlich. 75 = im letzten Lauf vor dem Spiel; nach Spielbeginn werden die Aufstellungen aktualisiert."],
   ["bot_name", "text", "Name des Bots in Discord"],
 ];
 function viewSettings() {
@@ -463,14 +469,19 @@ function viewSettings() {
     ${FIELDS.map(([k, type, label, hint]) => type === "bool"
       ? `<label class="check"><input type="checkbox" id="s_${k}" ${settings[k] ? "checked" : ""}> ${esc(label)}</label>`
       : `<label class="f">${esc(label)}${hint ? `<span>${esc(hint)}</span>` : ""}</label>
-         <input type="${type}" id="s_${k}" value="${esc(settings[k] ?? "")}" ${type === "number" ? `inputmode="numeric" style="max-width:140px"` : ""}>`).join("")}
+         <input type="${type}" id="s_${k}" value="${esc(String(settings[k] ?? "").replace(/[<@&>]/g, ""))}" ${type === "number" ? `inputmode="numeric" style="max-width:140px"` : ""}>`).join("")}
     <div class="actions"><button class="btn go" id="save">Speichern</button></div>
     <p class="small muted">Discord-IDs bekommst du mit dem Entwicklermodus (Einstellungen → Erweitert): Rechtsklick bzw. lange drücken auf Person oder Rolle → „ID kopieren“.</p>`;
   $("#save").onclick = async () => {
     const next = { ...settings };
-    for (const [k, type] of FIELDS) {
+    for (const [k, type, , , ping] of FIELDS) {
       const el = $(`#s_${k}`);
       next[k] = type === "bool" ? el.checked : type === "number" ? (parseInt(el.value, 10) || 0) : el.value.trim();
+      const id = (next[k] + "").replace(/[<@&>\s]/g, "");
+      if (ping && next[k]) {
+        if (!/^\d{5,25}$/.test(id)) return toast(`„${next[k]}“ ist keine Discord-ID.`, true);
+        next[k] = ping === "role" ? `<@&${id}>` : `<@${id}>`;
+      }
     }
     try { await saveJson("config/settings.json", next, "Einstellungen über das Panel geändert"); settings = next; toast("Gespeichert – gilt ab dem nächsten Lauf."); }
     catch (e) { toast(`Fehler: ${e.message}`, true); }
@@ -481,7 +492,8 @@ function viewSettings() {
 const HOOKS = [
   ["DISCORD_WEBHOOK_ANNOUNCE", "Ankündigungen", "Forum-Channel: ein Post je Spiel, Titel z. B. „6. Spieltag: Senru vs Gegner“"],
   ["DISCORD_WEBHOOK_RESULTS", "Ergebnisse", "Bilder zu gespielten Spielen"],
-  ["DISCORD_WEBHOOK_OBSERVER", "Observer", "Umfrage „Wer streamt?“ zu jeder Ankündigung"],
+  ["DISCORD_WEBHOOK_OBSERVER", "Observer", "Umfrage „Wer streamt?“ zu jeder Ankündigung, Absage-Umfrage für den Observer"],
+  ["DISCORD_WEBHOOK_CASTER", "Caster", "Umfrage „Wer castet?“, sobald ein Observer streamt; Absagen; OP.GG-Links kurz vor Spielbeginn (optional)"],
   ["DISCORD_WEBHOOK_DECIDE", "Entscheidungen", "Rückfrage mit Ping, wenn sich die Teams nicht auf einen Termin einigen. Darf auf einem anderen (privaten) Server liegen."],
   ["DISCORD_WEBHOOK_ADMIN", "Admin", "Fehler und Hinweise (optional)"],
 ];
@@ -501,7 +513,8 @@ async function viewDiscord() {
       <label class="f">Absage nur durch den Caster <i class="state tag" id="st_DISCORD_BOT_TOKEN">…</i>
         <span>Webhooks sehen bei Umfragen nur die Stimmenzahl. Mit einem Bot-Token erkennt der Bot, wer „Ich streame“
         gewählt hat, pingt ihn in der Absage-Umfrage an und wertet dort nur seine Stimme. Ohne Token klappt die Absage
-        auch, nur ohne Ping, und jeder im Observer-Channel könnte absagen.</span></label>
+        auch, nur ohne persönlichen Ping, und jeder im Observer-Channel könnte absagen. Rollen-Pings (Einstellungen)
+        funktionieren auch ohne Token.</span></label>
       <details class="small muted"><summary>So bekommst du das Token</summary>
         <ol>
           <li>discord.com/developers/applications → „New Application“ (Name z. B. Senru).</li>
