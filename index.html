@@ -98,13 +98,31 @@
   ol.steps li { margin: 6px 0; }
   code { background: var(--pale); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
 
+  nav .short { display: none; }
+  .steps2 { counter-reset: s; padding: 0; margin: 18px 0 0; list-style: none; max-width: 640px; }
+  .steps2 li { position: relative; padding: 0 0 22px 52px; }
+  .steps2 li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 0;
+                       width: 36px; height: 36px; border-radius: 50%; background: var(--pale); color: var(--navy);
+                       font: 800 21px/36px "Saira C", sans-serif; text-align: center; }
+  .steps2 li.done::before { background: var(--win); color: #fff; content: "✓"; }
+  .steps2 li.next::before { background: var(--navy); color: #fff; }
+  .steps2 li p { margin: 2px 0 8px; color: var(--muted); }
+  .steps2 b.t { font: 700 20px "Saira C", sans-serif; color: var(--navy); }
+  .log { background: var(--ink); color: #dfe7f5; font: 12.5px/1.5 ui-monospace, Consolas, monospace; padding: 12px 14px;
+         border-radius: 6px; white-space: pre-wrap; max-width: 760px; overflow-x: auto; }
+  .hint { background: #fff8dc; border-radius: 6px; padding: 10px 14px; margin: 10px 0; max-width: 640px; }
+  .busy { display: inline-block; margin-left: 8px; color: var(--muted); }
+  select { padding: 10px 11px; border: 1px solid #c5d0e0; border-radius: 5px; font: inherit; background: #fff; max-width: 520px; width: 100%; }
+  input[type=date] { padding: 9px 11px; border: 1px solid #c5d0e0; border-radius: 5px; font: inherit; background: #fff; }
+
   /* Handy: Navigation nach unten, Daumenreichweite */
   @media (max-width: 700px) {
+    nav .long { display: none; } nav .short { display: inline; }
     header { padding: 14px 16px 40px; }
     header h1 { font-size: 28px; }
     nav { position: fixed; top: auto; bottom: 0; left: 0; right: 0; padding: 0 0 env(safe-area-inset-bottom);
           justify-content: space-around; background: var(--navy); }
-    nav a { font-size: 16px; padding: 12px 6px 11px; flex: 1; text-align: center; border-bottom: 0; border-top: 3px solid transparent; }
+    nav a { font-size: 15px; padding: 12px 3px 11px; flex: 1; text-align: center; border-bottom: 0; border-top: 3px solid transparent; }
     nav a.on { border-top-color: var(--sky); border-bottom: 0; }
     main { padding: 18px 14px 110px; }
     h2 { font-size: 27px; }
@@ -124,9 +142,10 @@
 <nav id="nav" hidden>
   <a data-tab="cast">Cast</a>
   <a data-tab="teams">Teams</a>
-  <a data-tab="settings">Einstellungen</a>
+  <a data-tab="settings"><span class="long">Einstellungen</span><span class="short">Optionen</span></a>
   <a data-tab="discord">Discord</a>
   <a data-tab="runs">Läufe</a>
+  <a data-tab="time">Zeitreise</a>
 </nav>
 <main id="main"></main>
 <div id="toast"></div>
@@ -199,6 +218,9 @@ async function saveBinary(path, base64, message) {
   let sha;
   try { sha = (await gh(repoPath(`contents/${path}?ref=main`))).sha; } catch (e) { if (e.status !== 404) throw e; }
   await gh(repoPath(`contents/${path}`), { method: "PUT", body: JSON.stringify({ message, content: base64, branch: "main", ...(sha ? { sha } : {}) }) });
+}
+async function dispatch(file, inputs) {
+  await gh(repoPath(`actions/workflows/${file}/dispatches`), { method: "POST", body: JSON.stringify({ ref: "main", inputs }) });
 }
 async function runWorkflow(dry = false) {
   await gh(repoPath("actions/workflows/check.yml/dispatches"),
@@ -274,7 +296,7 @@ function missingText(missing) {
 }
 
 // ------------------------------------------------------------------ Navigation
-const views = { cast: viewCast, teams: viewTeams, settings: viewSettings, discord: viewDiscord, runs: viewRuns };
+const views = { cast: viewCast, teams: viewTeams, settings: viewSettings, discord: viewDiscord, runs: viewRuns, time: viewTime };
 function show(tab) {
   if (!store.token) return viewLogin();
   if (!views[tab]) tab = "cast";
@@ -528,6 +550,85 @@ async function viewRuns() {
         <span class="tag ${c}">${w}</span></div>
         <a class="small" href="${esc(r.html_url)}" target="_blank" rel="noopener">Protokoll ansehen</a></div>`; }).join("") || `<p class="empty">Noch keine Läufe.</p>`;
   } catch (e) { $("#runs").innerHTML = `<p class="tag bad">${esc(e.message)}</p>`; }
+}
+
+
+// ------------------------------------------------------------------ Zeitreise
+const STEPS = [
+  ["Jetzt anfragen", "Sucht das erste Spiel des Teams ab dem gewählten Tag (Daten von PrimeBot) und stellt die Uhr auf "
+   + "zwei Tage davor. Im Test einigen sich die Teams erst am Vortag, also fragt der Bot im Entscheidungs-Channel nach. "
+   + "Alte Testnachrichten werden vorher gelöscht."],
+  ["Jetzt checken", "Vorher in Discord unter der Rückfrage mit ✅ (oder ❌) reagieren. Der Bot liest die Reaktion, "
+   + "postet die Ankündigung und startet die Observer-Umfrage."],
+  ["Jetzt schauen", "Vorher in der Observer-Umfrage „🎥 Ich streame“ wählen. Der Bot liest die Umfrage und tauscht das "
+   + "Ankündigungsbild gegen die Version mit Twitch-Logo."],
+  ["Ergebnis holen", "Die Uhr läuft bis nach dem Spiel. Das Ergebnis erscheint im Ergebnis-Channel."],
+];
+let timeBusy = false;
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fmtTs = ts => new Date(ts * 1000).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+async function viewTime(z) {
+  if (z === undefined) {
+    $("#main").innerHTML = `<p class="empty">Lade Stand der Zeitreise …</p>`;
+    try { z = await loadJson("data/zeitreise_live.json", null); } catch (e) { z = null; }
+  }
+  const done = z?.error ? (z.error_step || 1) - 1 : (z?.schritt || 0);
+  const team = teams.find(t => String(t.id) === String(z?.team)) || teams[0] || {};
+  const day = localStorage.getItem("senru.zr.day") || "2026-12-01";
+  const spiele = (z?.spiele || []).filter(x => x.ts * 1000 >= new Date("2026-11-01").getTime());
+  $("#main").innerHTML = `
+    <h2>Zeitreise</h2>
+    <p class="lead">Testet den Bot mit echten PrimeBot-Daten in euren echten Discord-Channels, nur die Uhr wird
+    vorgestellt. Jede Testnachricht trägt den Hinweis „🧪 Zeitreise-Test“.</p>
+    <label class="f">Team</label>
+    <select id="zteam">${teams.map(t => `<option value="${esc(t.name)}" ${t.id === team.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>
+    <label class="f">Ab welchem Tag?<span>Der Test nimmt das erste Spiel ab diesem Tag. Möglich ab 1. November.</span></label>
+    <input type="date" id="zday" min="2026-11-01" max="${isoDay(new Date())}" value="${esc(day)}">
+    ${spiele.length ? `<p class="small muted">Bei PrimeBot bekannte Spiele: ${spiele.map(x => esc(x.label)).join(" · ")}</p>` : ""}
+    ${z?.match && !z?.error ? `<div class="hint"><b>Testspiel:</b> ${esc(z.match.label)}<br>
+       <span class="small">Simulierte Zeit: ${z.sim_now ? fmtTs(z.sim_now) + " Uhr" : "–"}</span></div>` : ""}
+    <ol class="steps2">${STEPS.map(([label, text], i) => {
+      const n = i + 1, enabled = !timeBusy && (n === 1 || (n === 4 ? done >= 1 : done >= n - 1));
+      const cls = n <= done ? "done" : n === done + 1 ? "next" : "";
+      return `<li class="${cls}"><b class="t">${label}</b><p>${text}</p>
+        <button class="btn ${n === done + 1 ? "go" : "alt"} small" data-step="${n}" ${enabled ? "" : "disabled"}>${label}</button>
+        ${timeBusy === n ? `<span class="busy">läuft … (ca. 1–2 Minuten)</span>` : ""}</li>`;
+    }).join("")}</ol>
+    ${z?.error ? `<p class="errbox">${esc(z.error)}</p>` : ""}
+    ${(z?.hint || []).length && !z?.error ? z.hint.map(h => `<div class="hint">→ ${esc(h)}</div>`).join("") : ""}
+    ${z?.log?.length ? `<h3>Was der Bot im letzten Schritt getan hat</h3><div class="log">${esc(z.log.join("\n"))}</div>` : ""}`;
+  $("#zday").onchange = e => localStorage.setItem("senru.zr.day", e.target.value);
+  document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => runStep(+b.dataset.step, z));
+}
+
+async function runStep(n, z) {
+  const teamName = $("#zteam").value, dayIso = $("#zday").value;
+  if (n === 1 && !dayIso) return toast("Bitte einen Tag wählen.", true);
+  if (n === 1 && z?.schritt && !confirm("Neuer Test: die Testnachrichten des letzten Tests werden gelöscht. Weiter?")) return;
+  const [y, m, d] = dayIso.split("-");
+  const inputs = { schritt: String(n), team: n === 1 ? teamName : (teams.find(t => String(t.id) === String(z?.team))?.name || teamName),
+                   datum: n === 1 ? `${d}.${m}.${y}` : "" };
+  const since = Date.now() - 15000;
+  timeBusy = n; viewTime(z);
+  try {
+    await dispatch("zeitreise.yml", inputs);
+    let run = null;
+    for (let i = 0; i < 90; i++) {           // max. ca. 7 Minuten warten
+      await new Promise(r => setTimeout(r, 5000));
+      const { workflow_runs } = await gh(repoPath("actions/workflows/zeitreise.yml/runs?per_page=3"));
+      run = workflow_runs.find(r => new Date(r.created_at).getTime() >= since);
+      if (run && run.status === "completed") break;
+    }
+    if (!run || run.status !== "completed") throw new Error("Der Lauf dauert ungewöhnlich lange – später unter Läufe nachsehen.");
+    await new Promise(r => setTimeout(r, 2500));   // bis der Stand gespeichert ist
+    timeBusy = false;
+    const fresh = await loadJson("data/zeitreise_live.json", null);
+    toast(run.conclusion === "success" ? "Fertig – schau in Discord." : "Der Schritt ist fehlgeschlagen.", run.conclusion !== "success");
+    viewTime(fresh);
+  } catch (e) {
+    timeBusy = false; toast(`Fehler: ${e.message}`, true); viewTime(z);
+  }
 }
 
 // ------------------------------------------------------------------ Start
