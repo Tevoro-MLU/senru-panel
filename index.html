@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1f4d">
+<meta name="robots" content="noindex">
+<title>Senru-Bot Panel</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  @font-face { font-family: "Saira C"; font-weight: 600; src: url("fonts/SairaCondensed-SemiBold.ttf"); }
+  @font-face { font-family: "Saira C"; font-weight: 700; src: url("fonts/SairaCondensed-Bold.ttf"); }
+  @font-face { font-family: "Saira C"; font-weight: 800; src: url("fonts/SairaCondensed-ExtraBold.ttf"); }
+
+  :root {
+    --sky: #3fb6fc; --blue: #0b66ff; --navy: #0a1f4d; --pale: #d6e9ff;
+    --ink: #111a2e; --muted: #5c6a86; --line: #dbe3ef; --bg: #f4f7fb;
+    --win: #14a452; --loss: #e0263c; --twitch: #9146ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+         background: var(--bg); min-height: 100vh; }
+  h1, h2, h3, .btn, nav a, .tag { font-family: "Saira C", "Arial Narrow", sans-serif; }
+
+  /* Kopf: dieselbe schräge Kante wie in den Grafiken */
+  header { position: relative; background: var(--sky); color: var(--navy); padding: 18px 20px 46px; overflow: hidden; }
+  header::after { content: ""; position: absolute; inset: auto 0 0 0; height: 46px; background: var(--blue);
+                  clip-path: polygon(0 70%, 100% 10%, 100% 100%, 0 100%); }
+  header::before { content: ""; position: absolute; inset: auto 0 0 0; height: 50px; background: #fffff3;
+                   clip-path: polygon(0 66%, 100% 6%, 100% 14%, 0 74%); z-index: 1; }
+  header h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: .3px; line-height: 1; }
+  header .who { font-size: 13px; margin-top: 4px; opacity: .8; }
+  header .out { position: absolute; right: 16px; top: 18px; background: none; border: 0; color: var(--navy);
+                font: 600 14px "Saira C", sans-serif; cursor: pointer; text-decoration: underline; }
+
+  nav { background: var(--blue); display: flex; gap: 2px; padding: 0 12px; position: sticky; top: 0; z-index: 5; }
+  nav a { color: #fff; text-decoration: none; padding: 10px 14px 9px; font-size: 18px; font-weight: 700;
+          border-bottom: 3px solid transparent; cursor: pointer; }
+  nav a.on { border-bottom-color: #fff; }
+
+  main { max-width: 860px; padding: 22px 20px 120px; }
+  h2 { font-size: 30px; font-weight: 800; color: var(--navy); margin: 0 0 4px; }
+  h3 { font-size: 21px; font-weight: 700; color: var(--navy); margin: 30px 0 8px; }
+  p.lead { color: var(--muted); margin: 0 0 18px; max-width: 60ch; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  .row { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin-bottom: 10px; }
+  .row .top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .row .name { font-weight: 650; font-size: 16px; }
+  .vs { font-family: "Saira C", sans-serif; font-weight: 700; font-size: 21px; color: var(--navy); line-height: 1.15; }
+  .tag { display: inline-block; font-weight: 700; font-size: 14px; padding: 1px 9px; border-radius: 3px;
+         background: var(--pale); color: var(--navy); white-space: nowrap; }
+  .tag.live { background: var(--twitch); color: #fff; }
+  .tag.bad { background: #fde4e7; color: #9b1022; }
+  .tag.ok { background: #dcf5e6; color: #0b6b34; }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .seg button { border: 0; background: #fff; padding: 8px 12px; font: 600 14px system-ui, sans-serif; cursor: pointer;
+                color: var(--ink); border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--navy); color: #fff; }
+
+  label.f { display: block; margin: 14px 0 4px; font-weight: 600; }
+  label.f span { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  input[type=text], input[type=number], input[type=password], input[type=url] {
+    width: 100%; max-width: 520px; padding: 10px 11px; border: 1px solid #c5d0e0; border-radius: 5px;
+    font: inherit; background: #fff; }
+  input:focus { outline: 2px solid var(--sky); border-color: var(--sky); }
+  .check { display: flex; gap: 10px; align-items: center; margin: 14px 0; font-weight: 600; }
+  .check input { width: 20px; height: 20px; }
+
+  .btn { display: inline-block; border: 0; border-radius: 4px; padding: 10px 18px; font-size: 18px; font-weight: 700;
+         background: var(--blue); color: #fff; cursor: pointer; text-decoration: none; }
+  .btn.alt { background: #fff; color: var(--navy); border: 1px solid #c5d0e0; }
+  .btn.small { font-size: 15px; padding: 6px 12px; }
+  .btn.danger { background: #fff; color: var(--loss); border: 1px solid #f0b8c0; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+  /* Hauptaktion ein Stück größer, schräg wie die Chips in der Grafik */
+  .go { background: var(--navy); color: #fff; padding: 12px 26px; font-size: 22px;
+        clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); border-radius: 0; }
+
+  #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: #fff;
+           padding: 10px 16px; border-radius: 6px; max-width: 92vw; display: none; z-index: 20; }
+  #toast.err { background: var(--loss); }
+  .empty { padding: 26px 0; color: var(--muted); }
+  details summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
+  .hook { margin-bottom: 22px; }
+  .hook .state { font-size: 13px; margin-left: 6px; font-style: normal; }
+  ol.steps { padding-left: 20px; max-width: 62ch; }
+  ol.steps li { margin: 6px 0; }
+  code { background: var(--pale); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+
+  /* Handy: Navigation nach unten, Daumenreichweite */
+  @media (max-width: 700px) {
+    header { padding: 14px 16px 40px; }
+    header h1 { font-size: 28px; }
+    nav { position: fixed; top: auto; bottom: 0; left: 0; right: 0; padding: 0 0 env(safe-area-inset-bottom);
+          justify-content: space-around; background: var(--navy); }
+    nav a { font-size: 16px; padding: 12px 6px 11px; flex: 1; text-align: center; border-bottom: 0; border-top: 3px solid transparent; }
+    nav a.on { border-top-color: var(--sky); border-bottom: 0; }
+    main { padding: 18px 14px 110px; }
+    h2 { font-size: 27px; }
+    .btn { width: 100%; text-align: center; }
+    .actions .btn { flex: 1 1 140px; }
+    .seg { display: flex; }
+    .seg button { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Senru-Bot</h1>
+  <div class="who" id="who"></div>
+  <button class="out" id="logout" hidden>Abmelden</button>
+</header>
+<nav id="nav" hidden>
+  <a data-tab="cast">Cast</a>
+  <a data-tab="teams">Teams</a>
+  <a data-tab="settings">Einstellungen</a>
+  <a data-tab="discord">Discord</a>
+  <a data-tab="runs">Läufe</a>
+</nav>
+<main id="main"></main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ------------------------------------------------------------------ Grundlagen
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get repo() { return localStorage.getItem("senru.repo") || ""; },
+  get token() { return localStorage.getItem("senru.token") || ""; },
+  set(repo, token) { localStorage.setItem("senru.repo", repo); localStorage.setItem("senru.token", token); },
+  clear() { localStorage.removeItem("senru.token"); },
+};
+function toast(msg, err = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = err ? "err" : ""; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", err ? 7000 : 3500);
+}
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str); let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function b64decode(b64) {
+  const bin = atob(b64.replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+// ------------------------------------------------------------------ GitHub
+async function gh(path, opts = {}) {
+  const res = await fetch(`https://api.github.com${path}`, {
+    ...opts,
+    headers: { Authorization: `Bearer ${store.token}`, Accept: "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = new Error(data?.message || `GitHub antwortet ${res.status}`); e.status = res.status; throw e;
+  }
+  return data;
+}
+const repoPath = p => `/repos/${store.repo}/${p}`;
+const files = {};   // Pfad -> {sha, data}
+
+async function loadJson(path, fallback) {
+  try {
+    const r = await gh(repoPath(`contents/${path}?ref=main&t=${Date.now()}`));
+    files[path] = { sha: r.sha, data: JSON.parse(b64decode(r.content)) };
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    files[path] = { sha: null, data: fallback };
+  }
+  return files[path].data;
+}
+async function saveJson(path, data, message) {
+  const body = { message, content: b64encode(JSON.stringify(data, null, 2) + "\n"), branch: "main" };
+  if (files[path]?.sha) body.sha = files[path].sha;
+  const r = await gh(repoPath(`contents/${path}`), { method: "PUT", body: JSON.stringify(body) });
+  files[path] = { sha: r.content.sha, data };
+}
+async function saveBinary(path, base64, message) {
+  let sha;
+  try { sha = (await gh(repoPath(`contents/${path}?ref=main`))).sha; } catch (e) { if (e.status !== 404) throw e; }
+  await gh(repoPath(`contents/${path}`), { method: "PUT", body: JSON.stringify({ message, content: base64, branch: "main", ...(sha ? { sha } : {}) }) });
+}
+async function runWorkflow(dry = false) {
+  await gh(repoPath("actions/workflows/check.yml/dispatches"),
+           { method: "POST", body: JSON.stringify({ ref: "main", inputs: { dry_run: String(dry) } }) });
+}
+
+// ------------------------------------------------------------------ Daten
+let teams = [], settings = {}, state = { teams: {}, matches: {} }, stream = {};
+async function loadAll() {
+  [teams, settings, state, stream] = await Promise.all([
+    loadJson("config/teams.json", []), loadJson("config/settings.json", {}),
+    loadJson("data/state.json", { teams: {}, matches: {} }), loadJson("config/stream.json", {}),
+  ]);
+}
+
+// ------------------------------------------------------------------ Anmeldung
+function viewLogin(error = "") {
+  $("#nav").hidden = true; $("#logout").hidden = true; $("#who").textContent = "Panel";
+  $("#main").innerHTML = `
+    <h2>Anmelden</h2>
+    <p class="lead">Das Panel spricht direkt mit GitHub, wo der Bot läuft. Dafür braucht es einmal pro Gerät
+    einen Zugangsschlüssel. Er bleibt nur in diesem Browser gespeichert.</p>
+    ${error ? `<p class="tag bad">${esc(error)}</p>` : ""}
+    <label class="f">Repository<span>Besitzer/Name, z.B. Tevoro-MLU/senru-bot</span></label>
+    <input type="text" id="repo" value="${esc(store.repo || "Tevoro-MLU/senru-bot")}" autocapitalize="off" autocomplete="off">
+    <label class="f">Zugangsschlüssel (Fine-grained Token)</label>
+    <input type="password" id="token" autocomplete="off">
+    <div class="actions"><button class="btn go" id="login">Anmelden</button></div>
+    <h3>Schlüssel anlegen (einmalig, ca. 2 Minuten)</h3>
+    <ol class="steps">
+      <li>Auf GitHub <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained token erstellen</a> öffnen.</li>
+      <li>Name z.B. „Senru-Panel“, Ablauf nach Wunsch (max. 1 Jahr).</li>
+      <li><b>Repository access:</b> „Only select repositories“ → nur <code>senru-bot</code>.</li>
+      <li><b>Permissions → Repository:</b> Actions <i>Read and write</i>, Contents <i>Read and write</i>,
+          Secrets <i>Read and write</i>. Metadata (nur lesen) setzt GitHub selbst.</li>
+      <li>„Generate token“, Schlüssel kopieren und hier einfügen. Fürs Handy: denselben Schlüssel nehmen oder einen zweiten anlegen.</li>
+    </ol>`;
+  $("#login").onclick = async () => {
+    const repo = $("#repo").value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, "");
+    store.set(repo, $("#token").value.trim());
+    try { await gh(`/repos/${repo}`); start(); }
+    catch (e) { store.clear(); viewLogin(`Anmeldung fehlgeschlagen: ${e.message}`); }
+  };
+}
+
+// ------------------------------------------------------------------ Navigation
+const views = { cast: viewCast, teams: viewTeams, settings: viewSettings, discord: viewDiscord, runs: viewRuns };
+function show(tab) {
+  if (!views[tab]) tab = "cast";
+  location.hash = tab;
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+  views[tab]();
+  window.scrollTo(0, 0);
+}
+async function start() {
+  $("#main").innerHTML = `<p class="empty">Lade Daten von GitHub …</p>`;
+  try { await loadAll(); }
+  catch (e) { if (e.status === 401) { store.clear(); return viewLogin("Schlüssel ungültig oder abgelaufen."); } return viewLogin(e.message); }
+  $("#nav").hidden = false; $("#logout").hidden = false; $("#who").textContent = store.repo;
+  show(location.hash.slice(1));
+}
+document.querySelectorAll("nav a").forEach(a => a.onclick = () => show(a.dataset.tab));
+$("#logout").onclick = () => { store.clear(); viewLogin(); };
+
+// ------------------------------------------------------------------ Cast
+function viewCast() {
+  const now = Date.now() / 1000;
+  const list = Object.entries(state.matches || {})
+    .filter(([, m]) => m.info && m.info.ts > now - 3 * 3600)
+    .sort((a, b) => a[1].info.ts - b[1].info.ts);
+  const ask = Object.entries(state.matches || {}).filter(([, m]) => m.ask && !m.ask.decided);
+  const mode = key => key in stream ? (stream[key] ? "yes" : "no") : "auto";
+  $("#main").innerHTML = `
+    <h2>Cast</h2>
+    <p class="lead">Angekündigte Spiele. Wählt ein Observer in der Discord-Umfrage „Ich streame“, bekommt die
+    Ankündigung das Twitch-Logo. Hier kannst du das auch von Hand festlegen.</p>
+    ${list.length ? list.map(([key, m]) => `
+      <div class="row">
+        <div class="top">
+          <div class="vs">${esc(m.info.team)} <span class="muted">vs.</span> ${esc(m.info.opp)}</div>
+          ${m.stream?.live ? `<span class="tag live">Twitch-Logo an</span>` : `<span class="tag">kein Stream</span>`}
+        </div>
+        <div class="muted">${esc(m.info.title)} · ${esc(m.info.when)} Uhr · <a href="${esc(m.info.url)}" target="_blank" rel="noopener">Match</a></div>
+        <div class="seg" data-key="${esc(key)}">
+          <button data-v="auto" class="${mode(key) === "auto" ? "on" : ""}">Umfrage entscheidet</button>
+          <button data-v="yes" class="${mode(key) === "yes" ? "on" : ""}">Stream ja</button>
+          <button data-v="no" class="${mode(key) === "no" ? "on" : ""}">Stream nein</button>
+        </div>
+        ${!m.stream?.poll ? `<div class="small muted" style="margin-top:6px">Keine Umfrage gestartet (Observer-Webhook fehlt?)</div>` : ""}
+      </div>`).join("") : `<p class="empty">Gerade ist kein Spiel angekündigt.</p>`}
+    ${ask.length ? `<h3>Warten auf deine Entscheidung</h3>
+      <p class="muted small">Keine Termin-Einigung. Antwort per Reaktion in Discord (✅ ankündigen, ❌ nicht).</p>
+      ${ask.map(([, m]) => `<div class="row">${esc(m.ask.label).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>").replace(/&lt;(https?:[^&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">Match</a>')}</div>`).join("")}` : ""}
+    <p class="small muted" style="margin-top:24px">Stand vom letzten Bot-Lauf. Eine Auswahl wird sofort gespeichert, der Bot tauscht das Bild in 1–2 Minuten.</p>`;
+  document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const key = seg.dataset.key, v = b.dataset.v;
+    const next = { ...stream };
+    if (v === "auto") delete next[key]; else next[key] = v === "yes";
+    seg.querySelectorAll("button").forEach(x => x.disabled = true);
+    try {
+      await saveJson("config/stream.json", next, "Stream über das Panel festgelegt");
+      stream = next; await runWorkflow(false);
+      toast("Gespeichert – der Bot passt die Ankündigung in 1–2 Minuten an.");
+    } catch (e) { toast(`Fehler: ${e.message}`, true); }
+    viewCast();
+  }));
+}
+
+// ------------------------------------------------------------------ Teams
+const STATUS = { ok: ["liefert Spiele", "ok"], leer: ["keine Spiele – /start?", ""], fehlt: ["nicht bei PrimeBot", "bad"] };
+function viewTeams() {
+  $("#main").innerHTML = `
+    <h2>Teams</h2>
+    <p class="lead">Für diese Teams postet der Bot. Jedes Team muss zusätzlich in Discord bei PrimeBot mit
+    <code>/start &lt;Team-ID&gt;</code> angemeldet sein, sonst kommen keine Spiele.</p>
+    ${teams.map((t, i) => {
+      const info = state.teams?.[t.id] || {}; const st = STATUS[info.primebot];
+      return `<div class="row">
+        <div class="top"><div class="name">${esc(t.name)}${t.active === false ? ` <span class="tag">pausiert</span>` : ""}</div>
+          ${st ? `<span class="tag ${st[1]}">${st[0]}</span>` : `<span class="tag">noch nicht geprüft</span>`}</div>
+        <div class="muted small">${info.pl_name ? `Prime League: ${esc(info.pl_name)} · ` : ""}ID ${esc(t.id)}${t.division ? ` · Div ${esc(t.division)}` : ""}</div>
+        <div class="actions" style="margin-top:8px">
+          <button class="btn alt small" data-edit="${i}">Bearbeiten</button>
+          <button class="btn alt small" data-up="${i}" ${i === 0 ? "disabled" : ""}>nach oben</button>
+        </div></div>`; }).join("")}
+    <div class="actions">
+      <button class="btn" id="add">Team hinzufügen</button>
+      <button class="btn alt" id="check">PrimeBot prüfen lassen</button>
+    </div>`;
+  document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => viewTeamEdit(+b.dataset.edit));
+  document.querySelectorAll("[data-up]").forEach(b => b.onclick = async () => {
+    const i = +b.dataset.up; const next = [...teams]; [next[i - 1], next[i]] = [next[i], next[i - 1]];
+    await saveTeams(next, "Reihenfolge der Teams geändert"); viewTeams();
+  });
+  $("#add").onclick = () => viewTeamEdit(-1);
+  $("#check").onclick = async () => {
+    try { await runWorkflow(true); toast("Testlauf gestartet. In 1–2 Minuten neu laden (Reiter Läufe)."); }
+    catch (e) { toast(`Fehler: ${e.message}`, true); }
+  };
+}
+async function saveTeams(next, msg) {
+  try { await saveJson("config/teams.json", next, msg); teams = next; toast("Gespeichert."); return true; }
+  catch (e) { toast(`Fehler: ${e.message}`, true); return false; }
+}
+function slug(s) {
+  return s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "team";
+}
+function viewTeamEdit(i) {
+  const t = i >= 0 ? teams[i] : { id: "", name: "", division: "", logo: "", active: true };
+  $("#main").innerHTML = `
+    <h2>${i >= 0 ? esc(t.name) : "Neues Team"}</h2>
+    <label class="f">Team-ID oder Teamseite auf primeleague.gg<span>z.B. 207881 oder …/teams/207881-senru</span></label>
+    <input type="text" id="tid" value="${esc(t.id)}" autocapitalize="off">
+    <label class="f">Anzeigename in den Grafiken</label>
+    <input type="text" id="tname" value="${esc(t.name)}">
+    <label class="f">Division<span>nur die Zahl, z.B. 5 – bei jedem neuen Split prüfen</span></label>
+    <input type="text" id="tdiv" value="${esc(t.division || "")}" inputmode="numeric" style="max-width:120px">
+    <label class="f">Eigenes Logo<span>${t.logo ? `aktuell: ${esc(t.logo)}` : "transparentes PNG, sonst nimmt der Bot das Logo von Prime League"}</span></label>
+    <input type="file" id="tlogo" accept="image/png,image/webp">
+    <label class="check"><input type="checkbox" id="tact" ${t.active !== false ? "checked" : ""}> Aktiv (Bot postet für dieses Team)</label>
+    <div class="actions">
+      <button class="btn go" id="save">Speichern</button>
+      <button class="btn alt" id="back">Zurück</button>
+      ${i >= 0 ? `<button class="btn danger" id="del">Team entfernen</button>` : ""}
+    </div>`;
+  $("#back").onclick = viewTeams;
+  if (i >= 0) $("#del").onclick = async () => {
+    if (!confirm(`„${t.name}“ wirklich entfernen? (Pausieren geht über „Aktiv“.)`)) return;
+    if (await saveTeams(teams.filter((_, j) => j !== i), `Team ${t.name} entfernt`)) viewTeams();
+  };
+  $("#save").onclick = async () => {
+    const raw = $("#tid").value.trim(); const m = raw.match(/^\d+$/) ? [raw, raw] : raw.match(/\/teams\/(\d+)/);
+    if (!m) return toast("Keine Team-ID gefunden.", true);
+    const name = $("#tname").value.trim(); if (!name) return toast("Bitte einen Namen eintragen.", true);
+    const btn = $("#save"); btn.disabled = true;
+    const next = { ...t, id: m[1], name, division: $("#tdiv").value.trim(), active: $("#tact").checked };
+    delete next.url;
+    const file = $("#tlogo").files[0];
+    try {
+      if (file) {
+        const ext = file.name.toLowerCase().endsWith(".webp") ? ".webp" : ".png";
+        const path = `config/logos/${slug(name)}${ext}`;
+        const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = bad; r.readAsDataURL(file); });
+        await saveBinary(path, data, `Logo für ${name}`); next.logo = path;
+      }
+    } catch (e) { btn.disabled = false; return toast(`Logo-Upload fehlgeschlagen: ${e.message}`, true); }
+    const list = [...teams]; if (i >= 0) list[i] = next; else list.push(next);
+    if (await saveTeams(list, i >= 0 ? `Team ${name} geändert` : `Team ${name} hinzugefügt`)) viewTeams();
+    else btn.disabled = false;
+  };
+}
+
+// ------------------------------------------------------------------ Einstellungen
+const FIELDS = [
+  ["season_title", "text", "Split-Name in den Grafiken", "z.B. „Spring Split 2027“, leer = weglassen"],
+  ["announce_days_ahead", "number", "Ankündigen ab … Tage vor dem Spiel", "0 = sofort, sobald der Termin bestätigt ist"],
+  ["post_announcements", "bool", "Ankündigungen posten"],
+  ["post_results", "bool", "Ergebnisse posten"],
+  ["announce_mention", "text", "Rolle bei Ankündigungen pingen", "als <@&Rollen-ID>, leer = niemand"],
+  ["decide_hours_before", "number", "Ohne Termin-Einigung nachfragen … Stunden vorher"],
+  ["decide_mention", "text", "Bei Rückfragen pingen", "deine ID als <@123456789>"],
+  ["observer_mention", "text", "Observer bei der Stream-Umfrage pingen", "Rolle als <@&Rollen-ID>, leer = niemand"],
+  ["bot_name", "text", "Name des Bots in Discord"],
+];
+function viewSettings() {
+  $("#main").innerHTML = `<h2>Einstellungen</h2>
+    ${FIELDS.map(([k, type, label, hint]) => type === "bool"
+      ? `<label class="check"><input type="checkbox" id="s_${k}" ${settings[k] ? "checked" : ""}> ${esc(label)}</label>`
+      : `<label class="f">${esc(label)}${hint ? `<span>${esc(hint)}</span>` : ""}</label>
+         <input type="${type}" id="s_${k}" value="${esc(settings[k] ?? "")}" ${type === "number" ? `inputmode="numeric" style="max-width:140px"` : ""}>`).join("")}
+    <div class="actions"><button class="btn go" id="save">Speichern</button></div>
+    <p class="small muted">Discord-IDs bekommst du mit dem Entwicklermodus (Einstellungen → Erweitert): Rechtsklick bzw. lange drücken auf Person oder Rolle → „ID kopieren“.</p>`;
+  $("#save").onclick = async () => {
+    const next = { ...settings };
+    for (const [k, type] of FIELDS) {
+      const el = $(`#s_${k}`);
+      next[k] = type === "bool" ? el.checked : type === "number" ? (parseInt(el.value, 10) || 0) : el.value.trim();
+    }
+    try { await saveJson("config/settings.json", next, "Einstellungen über das Panel geändert"); settings = next; toast("Gespeichert – gilt ab dem nächsten Lauf."); }
+    catch (e) { toast(`Fehler: ${e.message}`, true); }
+  };
+}
+
+// ------------------------------------------------------------------ Discord
+const HOOKS = [
+  ["DISCORD_WEBHOOK_ANNOUNCE", "Ankündigungen", "Bilder zu kommenden Spielen"],
+  ["DISCORD_WEBHOOK_RESULTS", "Ergebnisse", "Bilder zu gespielten Spielen"],
+  ["DISCORD_WEBHOOK_OBSERVER", "Observer", "Umfrage „Wer streamt?“ zu jeder Ankündigung"],
+  ["DISCORD_WEBHOOK_DECIDE", "Entscheidungen", "Rückfrage mit Ping, wenn sich die Teams nicht auf einen Termin einigen. Darf auf einem anderen (privaten) Server liegen."],
+  ["DISCORD_WEBHOOK_ADMIN", "Admin", "Fehler und Hinweise (optional)"],
+];
+async function viewDiscord() {
+  $("#main").innerHTML = `<h2>Discord</h2>
+    <p class="lead">Je Channel ein Webhook: Kanal bearbeiten → Integrationen → Webhooks → Neuer Webhook → URL kopieren.
+    Die URL wird hier verschlüsselt als GitHub-Secret gespeichert und kann danach nicht mehr angezeigt, nur ersetzt werden.</p>
+    ${HOOKS.map(([env, label, hint]) => `<div class="hook">
+      <label class="f">${label} <i class="state tag" id="st_${env}">…</i><span>${esc(hint)}</span></label>
+      <input type="url" id="h_${env}" placeholder="https://discord.com/api/webhooks/…" autocomplete="off">
+      <div class="actions" style="margin-top:8px">
+        <button class="btn alt small" data-test="${env}">Test senden</button>
+        <button class="btn small" data-save="${env}">Speichern</button>
+      </div></div>`).join("")}`;
+  document.querySelectorAll("[data-test]").forEach(b => b.onclick = () => testHook(b.dataset.test));
+  document.querySelectorAll("[data-save]").forEach(b => b.onclick = () => saveHook(b.dataset.save));
+  try {
+    const { secrets } = await gh(repoPath("actions/secrets?per_page=100"));
+    const names = new Set(secrets.map(s => s.name));
+    for (const [env] of HOOKS) { const el = $(`#st_${env}`); if (el) { el.textContent = names.has(env) ? "eingerichtet" : "fehlt"; el.className = `state tag ${names.has(env) ? "ok" : ""}`; } }
+  } catch (e) { toast(`Secrets nicht lesbar: ${e.message}`, true); }
+}
+function hookUrl(env) {
+  const url = $(`#h_${env}`).value.trim();
+  if (!/^https:\/\/(ptb\.|canary\.)?discord(app)?\.com\/api\/webhooks\//.test(url)) { toast("Das ist keine Discord-Webhook-URL.", true); return null; }
+  return url;
+}
+async function testHook(env) {
+  const url = hookUrl(env); if (!url) return;
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "Testnachricht vom Senru-Bot-Panel.", username: settings.bot_name || "Senru" }) });
+    toast(r.ok ? "Testnachricht gesendet – schau in den Channel." : `Discord antwortet ${r.status}`, !r.ok);
+  } catch (e) { toast(`Fehler: ${e.message}`, true); }
+}
+async function saveHook(env) {
+  const url = hookUrl(env); if (!url) return;
+  try {
+    const sodium = (await import("https://cdn.jsdelivr.net/npm/libsodium-wrappers@0.7.15/+esm")).default;
+    await sodium.ready;
+    const key = await gh(repoPath("actions/secrets/public-key"));
+    const sealed = sodium.crypto_box_seal(sodium.from_string(url), sodium.from_base64(key.key, sodium.base64_variants.ORIGINAL));
+    await gh(repoPath(`actions/secrets/${env}`), { method: "PUT",
+      body: JSON.stringify({ encrypted_value: sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL), key_id: key.key_id }) });
+    $(`#h_${env}`).value = ""; toast("Webhook gespeichert."); viewDiscord();
+  } catch (e) { toast(`Fehler: ${e.message}`, true); }
+}
+
+// ------------------------------------------------------------------ Läufe
+async function viewRuns() {
+  $("#main").innerHTML = `<h2>Läufe</h2>
+    <p class="lead">Der Bot prüft jede Stunde (Minute 17). Hier kannst du sofort einen Lauf starten.</p>
+    <div class="actions">
+      <button class="btn go" id="run">Jetzt prüfen lassen</button>
+      <button class="btn alt" id="dry">Testlauf (postet nichts)</button>
+      <button class="btn alt" id="reload">Neu laden</button>
+    </div>
+    <h3>Letzte Läufe</h3><div id="runs"><p class="empty">Lade …</p></div>`;
+  $("#run").onclick = async () => { try { await runWorkflow(false); toast("Lauf gestartet."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
+  $("#dry").onclick = async () => { try { await runWorkflow(true); toast("Testlauf gestartet."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
+  $("#reload").onclick = async () => { await loadAll(); toast("Daten neu geladen."); viewRuns(); };
+  try {
+    const { workflow_runs } = await gh(repoPath("actions/workflows/check.yml/runs?per_page=8"));
+    const word = r => r.status !== "completed" ? ["läuft …", ""] : r.conclusion === "success" ? ["ok", "ok"] : [r.conclusion === "cancelled" ? "abgebrochen" : "Fehler", "bad"];
+    $("#runs").innerHTML = workflow_runs.map(r => { const [w, c] = word(r); const d = new Date(r.created_at);
+      return `<div class="row"><div class="top"><div>${d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}
+        ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr
+        <span class="muted small">· ${r.event === "schedule" ? "stündlich" : "von Hand"}</span></div>
+        <span class="tag ${c}">${w}</span></div>
+        <a class="small" href="${esc(r.html_url)}" target="_blank" rel="noopener">Protokoll ansehen</a></div>`; }).join("") || `<p class="empty">Noch keine Läufe.</p>`;
+  } catch (e) { $("#runs").innerHTML = `<p class="tag bad">${esc(e.message)}</p>`; }
+}
+
+// ------------------------------------------------------------------ Start
+if (store.token && store.repo) start(); else viewLogin();
+</script>
+</body>
+</html>
