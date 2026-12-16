@@ -476,7 +476,7 @@ function viewSettings() {
 
 // ------------------------------------------------------------------ Discord
 const HOOKS = [
-  ["DISCORD_WEBHOOK_ANNOUNCE", "Ankündigungen", "Bilder zu kommenden Spielen"],
+  ["DISCORD_WEBHOOK_ANNOUNCE", "Ankündigungen", "Forum-Channel: ein Post je Spiel, Titel z. B. „6. Spieltag: Senru vs Gegner“"],
   ["DISCORD_WEBHOOK_RESULTS", "Ergebnisse", "Bilder zu gespielten Spielen"],
   ["DISCORD_WEBHOOK_OBSERVER", "Observer", "Umfrage „Wer streamt?“ zu jeder Ankündigung"],
   ["DISCORD_WEBHOOK_DECIDE", "Entscheidungen", "Rückfrage mit Ping, wenn sich die Teams nicht auf einen Termin einigen. Darf auf einem anderen (privaten) Server liegen."],
@@ -557,9 +557,9 @@ async function viewRuns() {
 const STEPS = [
   ["Jetzt anfragen", "Sucht das erste Spiel des Teams ab dem gewählten Tag (Daten von PrimeBot) und stellt die Uhr auf "
    + "zwei Tage davor. Im Test einigen sich die Teams erst am Vortag, also fragt der Bot im Entscheidungs-Channel nach. "
-   + "Alte Testnachrichten werden vorher gelöscht."],
+   + "Alte Testnachrichten werden vorher gelöscht, alte Test-Posts im Forum musst du selbst löschen."],
   ["Jetzt checken", "Vorher in Discord unter der Rückfrage mit ✅ (oder ❌) reagieren. Der Bot liest die Reaktion, "
-   + "postet die Ankündigung und startet die Observer-Umfrage."],
+   + "legt im Ankündigungs-Forum einen Post „🧪 Test: …“ an und startet die Observer-Umfrage."],
   ["Jetzt schauen", "Vorher in der Observer-Umfrage „🎥 Ich streame“ wählen. Der Bot liest die Umfrage und tauscht das "
    + "Ankündigungsbild gegen die Version mit Twitch-Logo."],
   ["Ergebnis holen", "Die Uhr läuft bis nach dem Spiel. Das Ergebnis erscheint im Ergebnis-Channel."],
