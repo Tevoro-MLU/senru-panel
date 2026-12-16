@@ -20,6 +20,7 @@
     --win: #14a452; --loss: #e0263c; --twitch: #9146ff;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
          background: var(--bg); min-height: 100vh; }
@@ -89,6 +90,7 @@
            padding: 10px 16px; border-radius: 6px; max-width: 92vw; display: none; z-index: 20; }
   #toast.err { background: var(--loss); }
   .empty { padding: 26px 0; color: var(--muted); }
+  .errbox { background: #fde4e7; color: #7d0d1c; border-radius: 6px; padding: 12px 14px; max-width: 60ch; }
   details summary { cursor: pointer; font-weight: 600; margin: 6px 0; }
   .hook { margin-bottom: 22px; }
   .hook .state { font-size: 13px; margin-left: 6px; font-style: normal; }
@@ -164,7 +166,13 @@ async function gh(path, opts = {}) {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const e = new Error(data?.message || `GitHub antwortet ${res.status}`); e.status = res.status; throw e;
+    let msg = data?.message || `GitHub antwortet ${res.status}`;
+    if (res.status === 403 && /not accessible by personal access token/i.test(msg)) {
+      const right = /\/actions\/secrets/.test(path) ? "Secrets" : /\/actions\//.test(path) ? "Actions"
+                  : /\/contents\//.test(path) ? "Contents" : "?";
+      msg = `Dem Zugangsschlüssel fehlt das Recht „${right}: Read and write“.`;
+    }
+    const e = new Error(msg); e.status = res.status; throw e;
   }
   return data;
 }
@@ -213,7 +221,7 @@ function viewLogin(error = "") {
     <h2>Anmelden</h2>
     <p class="lead">Das Panel spricht direkt mit GitHub, wo der Bot läuft. Dafür braucht es einmal pro Gerät
     einen Zugangsschlüssel. Er bleibt nur in diesem Browser gespeichert.</p>
-    ${error ? `<p class="tag bad">${esc(error)}</p>` : ""}
+    ${error ? `<p class="errbox">${esc(error)}</p>` : ""}
     <label class="f">Repository<span>Besitzer/Name, z.B. Tevoro-MLU/senru-bot</span></label>
     <input type="text" id="repo" value="${esc(store.repo || "Tevoro-MLU/senru-bot")}" autocapitalize="off" autocomplete="off">
     <label class="f">Zugangsschlüssel (Fine-grained Token)</label>
@@ -224,21 +232,51 @@ function viewLogin(error = "") {
       <li>Auf GitHub <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained token erstellen</a> öffnen.</li>
       <li>Name z.B. „Senru-Panel“, Ablauf nach Wunsch (max. 1 Jahr).</li>
       <li><b>Repository access:</b> „Only select repositories“ → nur <code>senru-bot</code>.</li>
-      <li><b>Permissions → Repository:</b> Actions <i>Read and write</i>, Contents <i>Read and write</i>,
-          Secrets <i>Read and write</i>. Metadata (nur lesen) setzt GitHub selbst.</li>
+      <li><b>Permissions:</b> „Add permissions“ (bzw. „Repository permissions“) aufklappen und diese drei
+          jeweils auf <i>Read and write</i> stellen: <b>Actions</b>, <b>Contents</b>, <b>Secrets</b>.
+          Metadata (nur lesen) setzt GitHub selbst. Achtung: „Secrets“ ist nicht dasselbe wie „Codespaces secrets“
+          oder „Dependabot secrets“.</li>
       <li>„Generate token“, Schlüssel kopieren und hier einfügen. Fürs Handy: denselben Schlüssel nehmen oder einen zweiten anlegen.</li>
     </ol>`;
   $("#login").onclick = async () => {
     const repo = $("#repo").value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, "");
     store.set(repo, $("#token").value.trim());
-    try { await gh(`/repos/${repo}`); start(); }
-    catch (e) { store.clear(); viewLogin(`Anmeldung fehlgeschlagen: ${e.message}`); }
+    try { await gh(`/repos/${repo}`); }
+    catch (e) {
+      store.clear();
+      return viewLogin(e.status === 404
+        ? `Repository „${repo}“ nicht gefunden. Ist es im Schlüssel unter „Only select repositories“ ausgewählt?`
+        : e.status === 401 ? "Schlüssel ungültig oder abgelaufen." : `Anmeldung fehlgeschlagen: ${e.message}`);
+    }
+    const missing = await checkAccess();
+    if (missing.length) { store.clear(); return viewLogin(missingText(missing)); }
+    start();
   };
+}
+
+// Lesende Abrufe je Recht; Schreibrechte lassen sich nicht gefahrlos testen
+async function checkAccess() {
+  const tests = [
+    ["Contents", repoPath("contents/config/settings.json?ref=main")],
+    ["Actions", repoPath("actions/workflows")],
+    ["Secrets", repoPath("actions/secrets/public-key")],
+  ];
+  const missing = [];
+  for (const [right, path] of tests) {
+    try { await gh(path); } catch (e) { if (e.status === 403 || e.status === 404) missing.push(right); else throw e; }
+  }
+  return missing;
+}
+function missingText(missing) {
+  return `Dem Schlüssel fehlen Rechte: ${missing.map(r => `„${r}“`).join(", ")}. Auf GitHub unter Settings → Developer settings → ` +
+         `Fine-grained tokens den Schlüssel öffnen, „Edit“ → Repository permissions → ${missing.join(", ")} ` +
+         `${missing.length > 1 ? "jeweils " : ""}auf „Read and write“ stellen → „Update“. Danach hier neu anmelden (der Schlüssel bleibt derselbe).`;
 }
 
 // ------------------------------------------------------------------ Navigation
 const views = { cast: viewCast, teams: viewTeams, settings: viewSettings, discord: viewDiscord, runs: viewRuns };
 function show(tab) {
+  if (!store.token) return viewLogin();
   if (!views[tab]) tab = "cast";
   location.hash = tab;
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
