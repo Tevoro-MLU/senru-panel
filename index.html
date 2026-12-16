@@ -326,7 +326,8 @@ function viewCast() {
   $("#main").innerHTML = `
     <h2>Cast</h2>
     <p class="lead">Angekündigte Spiele. Wählt ein Observer in der Discord-Umfrage „Ich streame“, bekommt die
-    Ankündigung das Twitch-Logo. Hier kannst du das auch von Hand festlegen.</p>
+    Ankündigung das Twitch-Logo, und der Caster erhält eine Absage-Umfrage. Sagt er dort ab, verschwindet das Logo
+    wieder und die Observer werden gefragt, wer übernimmt. Hier kannst du das auch von Hand festlegen.</p>
     ${list.length ? list.map(([key, m]) => `
       <div class="row">
         <div class="top">
@@ -339,6 +340,8 @@ function viewCast() {
           <button data-v="yes" class="${mode(key) === "yes" ? "on" : ""}">Stream ja</button>
           <button data-v="no" class="${mode(key) === "no" ? "on" : ""}">Stream nein</button>
         </div>
+        ${m.stream?.casters?.length ? `<div class="small" style="margin-top:6px">Streamt: ${m.stream.casters.map(esc).join(", ")}</div>` : ""}
+        ${m.stream?.dropped?.length || m.stream?.notes?.length ? `<div class="small muted" style="margin-top:6px">Ein Caster hat abgesagt.</div>` : ""}
         ${!m.stream?.poll ? `<div class="small muted" style="margin-top:6px">Keine Umfrage gestartet (Observer-Webhook fehlt?)</div>` : ""}
       </div>`).join("") : `<p class="empty">Gerade ist kein Spiel angekündigt.</p>`}
     ${ask.length ? `<h3>Warten auf deine Entscheidung</h3>
@@ -492,13 +495,32 @@ async function viewDiscord() {
       <div class="actions" style="margin-top:8px">
         <button class="btn alt small" data-test="${env}">Test senden</button>
         <button class="btn small" data-save="${env}">Speichern</button>
-      </div></div>`).join("")}`;
+      </div></div>`).join("")}
+    <h3>Bot-Token (optional)</h3>
+    <div class="hook">
+      <label class="f">Absage nur durch den Caster <i class="state tag" id="st_DISCORD_BOT_TOKEN">…</i>
+        <span>Webhooks sehen bei Umfragen nur die Stimmenzahl. Mit einem Bot-Token erkennt der Bot, wer „Ich streame“
+        gewählt hat, pingt ihn in der Absage-Umfrage an und wertet dort nur seine Stimme. Ohne Token klappt die Absage
+        auch, nur ohne Ping, und jeder im Observer-Channel könnte absagen.</span></label>
+      <details class="small muted"><summary>So bekommst du das Token</summary>
+        <ol>
+          <li>discord.com/developers/applications → „New Application“ (Name z. B. Senru).</li>
+          <li>Links „Bot“ → „Reset Token“ → Token kopieren und unten einfügen.</li>
+          <li>Links „OAuth2“ → „URL Generator“: Scope „bot“, Rechte „Kanäle ansehen“ und „Nachrichtenverlauf lesen“.</li>
+          <li>Den erzeugten Link öffnen und den Server mit dem Observer-Channel wählen.</li>
+        </ol></details>
+      <input type="password" id="h_DISCORD_BOT_TOKEN" placeholder="Token einfügen" autocomplete="off">
+      <div class="actions" style="margin-top:8px"><button class="btn small" id="saveToken">Speichern</button></div>
+    </div>`;
+  $("#saveToken").onclick = () => { const v = $("#h_DISCORD_BOT_TOKEN").value.trim();
+    if (v.length < 50 || /\s/.test(v)) { toast("Das sieht nicht nach einem Bot-Token aus.", true); return; }
+    saveSecret("DISCORD_BOT_TOKEN", v, "Bot-Token gespeichert."); };
   document.querySelectorAll("[data-test]").forEach(b => b.onclick = () => testHook(b.dataset.test));
   document.querySelectorAll("[data-save]").forEach(b => b.onclick = () => saveHook(b.dataset.save));
   try {
     const { secrets } = await gh(repoPath("actions/secrets?per_page=100"));
     const names = new Set(secrets.map(s => s.name));
-    for (const [env] of HOOKS) { const el = $(`#st_${env}`); if (el) { el.textContent = names.has(env) ? "eingerichtet" : "fehlt"; el.className = `state tag ${names.has(env) ? "ok" : ""}`; } }
+    for (const [env] of [...HOOKS, ["DISCORD_BOT_TOKEN"]]) { const el = $(`#st_${env}`); if (el) { el.textContent = names.has(env) ? "eingerichtet" : "fehlt"; el.className = `state tag ${names.has(env) ? "ok" : ""}`; } }
   } catch (e) { toast(`Secrets nicht lesbar: ${e.message}`, true); }
 }
 function hookUrl(env) {
@@ -516,14 +538,17 @@ async function testHook(env) {
 }
 async function saveHook(env) {
   const url = hookUrl(env); if (!url) return;
+  saveSecret(env, url, "Webhook gespeichert.");
+}
+async function saveSecret(env, value, done) {
   try {
     const sodium = (await import("https://cdn.jsdelivr.net/npm/libsodium-wrappers@0.7.15/+esm")).default;
     await sodium.ready;
     const key = await gh(repoPath("actions/secrets/public-key"));
-    const sealed = sodium.crypto_box_seal(sodium.from_string(url), sodium.from_base64(key.key, sodium.base64_variants.ORIGINAL));
+    const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(key.key, sodium.base64_variants.ORIGINAL));
     await gh(repoPath(`actions/secrets/${env}`), { method: "PUT",
       body: JSON.stringify({ encrypted_value: sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL), key_id: key.key_id }) });
-    $(`#h_${env}`).value = ""; toast("Webhook gespeichert."); viewDiscord();
+    $(`#h_${env}`).value = ""; toast(done); viewDiscord();
   } catch (e) { toast(`Fehler: ${e.message}`, true); }
 }
 
@@ -560,8 +585,9 @@ const STEPS = [
    + "Alte Testnachrichten werden vorher gelöscht, alte Test-Posts im Forum musst du selbst löschen."],
   ["Jetzt checken", "Vorher in Discord unter der Rückfrage mit ✅ (oder ❌) reagieren. Der Bot liest die Reaktion, "
    + "legt im Ankündigungs-Forum einen Post „🧪 Test: …“ an und startet die Observer-Umfrage."],
-  ["Jetzt schauen", "Vorher in der Observer-Umfrage „🎥 Ich streame“ wählen. Der Bot liest die Umfrage und tauscht das "
-   + "Ankündigungsbild gegen die Version mit Twitch-Logo."],
+  ["Jetzt schauen", "Vorher in der Observer-Umfrage „🎥 Ich streame“ wählen (oder in der Absage-Umfrage „🚫 Ich sage ab“). "
+   + "Darf mehrmals gedrückt werden. Der Bot liest die Umfragen und tauscht das "
+   + "Ankündigungsbild (Twitch-Logo an oder wieder aus)."],
   ["Ergebnis holen", "Die Uhr läuft bis nach dem Spiel. Das Ergebnis erscheint im Ergebnis-Channel."],
 ];
 let timeBusy = false;
