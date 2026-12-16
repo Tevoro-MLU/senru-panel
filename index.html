@@ -328,7 +328,7 @@ function viewCast() {
     <p class="lead">Angekündigte Spiele. Wählt ein Observer in der Discord-Umfrage „Ich streame“, bekommt die
     Ankündigung das Twitch-Logo, die Caster bekommen ihre Umfrage und der Observer eine Absage-Umfrage. Sagt er ab,
     wird das Logo durchgestrichen, die Caster-Umfrage geschlossen und Observer und Caster werden informiert.
-    Kurz vor Spielbeginn kommen die OP.GG-Links in den Caster-Channel. Hier kannst du den Stream auch von Hand festlegen.</p>
+    Hier kannst du den Stream auch von Hand festlegen.</p>
     ${list.length ? list.map(([key, m]) => `
       <div class="row">
         <div class="top">
@@ -345,7 +345,6 @@ function viewCast() {
         ${m.stream?.observers?.length ? `<div class="small" style="margin-top:6px">Streamt: ${m.stream.observers.map(esc).join(", ")}</div>` : ""}
         ${m.stream?.cast ? `<div class="small" style="margin-top:6px">Caster: ${m.stream.cast.names?.length
             ? m.stream.cast.names.map(esc).join(", ") : `${m.stream.cast.count || 0} Zusage(n)`}</div>` : ""}
-        ${m.opgg ? `<div class="small muted" style="margin-top:6px">OP.GG-Links sind im Caster-Channel${m.opgg.final ? " (Aufstellungen final)" : ""}.</div>` : ""}
         ${!m.stream?.poll ? `<div class="small muted" style="margin-top:6px">Keine Umfrage gestartet (Observer-Webhook fehlt?)</div>` : ""}
       </div>`).join("") : `<p class="empty">Gerade ist kein Spiel angekündigt.</p>`}
     ${ask.length ? `<h3>Warten auf deine Entscheidung</h3>
@@ -461,7 +460,6 @@ const FIELDS = [
   ["decide_mention", "text", "Bei Rückfragen pingen", "deine Nutzer-ID (Zahl)", "user"],
   ["observer_mention", "text", "Observer-Rolle pingen", "Bei der Stream-Umfrage, bei Absagen und wenn ein Spiel ausfällt. Rollen-ID (Zahl) einfügen, leer = niemand. Die Rolle muss in Discord erwähnbar sein (Servereinstellungen → Rollen → „Erlauben, dass jeder diese Rolle @erwähnt“).", "role"],
   ["caster_mention", "text", "Caster-Rolle pingen", "Wenn ein Observer streamt (Caster-Umfrage), absagt oder ein Spiel ausfällt. Rollen-ID (Zahl) einfügen, leer = niemand. Die Rolle muss in Discord erwähnbar sein (Servereinstellungen → Rollen → „Erlauben, dass jeder diese Rolle @erwähnt“).", "role"],
-  ["opgg_minutes_before", "number", "OP.GG-Links … Minuten vor Spielbeginn", "Der Bot läuft stündlich. 75 = im letzten Lauf vor dem Spiel; nach Spielbeginn werden die Aufstellungen aktualisiert."],
   ["bot_name", "text", "Name des Bots in Discord"],
 ];
 function viewSettings() {
@@ -493,7 +491,7 @@ const HOOKS = [
   ["DISCORD_WEBHOOK_ANNOUNCE", "Ankündigungen", "Forum-Channel: ein Post je Spiel, Titel z. B. „6. Spieltag: Senru vs Gegner“"],
   ["DISCORD_WEBHOOK_RESULTS", "Ergebnisse", "Bilder zu gespielten Spielen"],
   ["DISCORD_WEBHOOK_OBSERVER", "Observer", "Umfrage „Wer streamt?“ zu jeder Ankündigung, Absage-Umfrage für den Observer"],
-  ["DISCORD_WEBHOOK_CASTER", "Caster", "Umfrage „Wer castet?“, sobald ein Observer streamt; Absagen; OP.GG-Links kurz vor Spielbeginn (optional)"],
+  ["DISCORD_WEBHOOK_CASTER", "Caster", "Umfrage „Wer castet?“, sobald ein Observer streamt; Absagen (optional)"],
   ["DISCORD_WEBHOOK_DECIDE", "Entscheidungen", "Rückfrage mit Ping, wenn sich die Teams nicht auf einen Termin einigen. Darf auf einem anderen (privaten) Server liegen."],
   ["DISCORD_WEBHOOK_ADMIN", "Admin", "Fehler und Hinweise (optional)"],
 ];
