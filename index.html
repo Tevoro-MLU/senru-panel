@@ -643,10 +643,10 @@ async function viewRuns() {
   $("#test").onclick = async () => { try { await dispatch("tests.yml", {}); toast("Funktionstest gestartet (1–2 Minuten)."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
   $("#reload").onclick = async () => { await loadAll(); toast("Daten neu geladen."); viewRuns(); };
   try {
-    // alle Workflows: Prüfung (stündlich oder von Hand) und Funktionstest
+    // alle Workflows: Prüfung (automatisch alle 30 Min. oder von Hand) und Funktionstest
     const { workflow_runs } = await gh(repoPath("actions/runs?per_page=15"));
     const kind = r => r.path?.endsWith("tests.yml") || r.name === "Funktionstest" ? "Funktionstest"
-      : r.event === "schedule" ? "stündlich" : "von Hand";
+      : r.event === "schedule" ? "automatisch" : "von Hand";
     const word = r => r.status !== "completed" ? ["läuft …", ""] : r.conclusion === "success" ? ["ok", "ok"] : [r.conclusion === "cancelled" ? "abgebrochen" : "Fehler", "bad"];
     $("#runs").innerHTML = workflow_runs.map(r => { const [w, c] = word(r); const d = new Date(r.created_at);
       return `<div class="row"><div class="top"><div>${d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}
