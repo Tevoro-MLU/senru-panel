@@ -106,6 +106,8 @@
            letter-spacing: .4px; white-space: nowrap; overflow: hidden; text-decoration: none; cursor: copy; }
   .where b { color: var(--sky); font-weight: 700; }
   .where:hover { background: var(--blue); }
+  .where.test { background: var(--loss); }
+  .where.test b { color: #fff; }
 
   nav .short { display: none; }
   .busy { display: inline-block; margin-left: 8px; color: var(--muted); }
@@ -132,6 +134,8 @@
              background: none; color: var(--navy); font-size: 12px; margin-top: 3px; opacity: .85; white-space: normal; }
     .where:hover { background: none; }
     .where b { color: var(--navy); }
+    .where.test { color: #fff; opacity: 1; padding: 3px 8px; border-radius: 3px; }
+    .where.test b { color: #fff; }
   }
 </style>
 </head>
@@ -176,6 +180,11 @@ function toast(msg, err = false) {
                                                              hour: "2-digit", minute: "2-digit" });
   el.href = url;
   el.innerHTML = `Panel-Link:&nbsp;<b>${esc(shown)}</b>${stand ? `&nbsp;&nbsp;·&nbsp;&nbsp;Stand ${esc(stand)} Uhr` : ""}`;
+  const branch = new URLSearchParams(location.search).get("branch");
+  if (branch && branch !== "main") {
+    el.classList.add("test");
+    el.innerHTML = `TESTMODUS&nbsp;·&nbsp;Branch&nbsp;<b>${esc(branch)}</b>&nbsp;&nbsp;·&nbsp;&nbsp;` + el.innerHTML;
+  }
   el.onclick = async e => {
     e.preventDefault();
     try { await navigator.clipboard.writeText(url); toast("Panel-Link kopiert: " + url); }
@@ -214,11 +223,14 @@ async function gh(path, opts = {}) {
   return data;
 }
 const repoPath = p => `/repos/${store.repo}/${p}`;
+// Testmodus: ?branch=test/fake-api im Link -> Panel liest und schreibt diesen Branch statt main
+const BRANCH = new URLSearchParams(location.search).get("branch") || "main";
+const TESTMODE = BRANCH !== "main";
 const files = {};   // Pfad -> {sha, data}
 
 async function loadJson(path, fallback) {
   try {
-    const r = await gh(repoPath(`contents/${path}?ref=main&t=${Date.now()}`));
+    const r = await gh(repoPath(`contents/${path}?ref=${encodeURIComponent(BRANCH)}&t=${Date.now()}`));
     files[path] = { sha: r.sha, data: JSON.parse(b64decode(r.content)) };
   } catch (e) {
     if (e.status !== 404) throw e;
@@ -227,30 +239,32 @@ async function loadJson(path, fallback) {
   return files[path].data;
 }
 async function saveJson(path, data, message) {
-  const body = { message, content: b64encode(JSON.stringify(data, null, 2) + "\n"), branch: "main" };
+  const body = { message, content: b64encode(JSON.stringify(data, null, 2) + "\n"), branch: BRANCH };
   if (files[path]?.sha) body.sha = files[path].sha;
   const r = await gh(repoPath(`contents/${path}`), { method: "PUT", body: JSON.stringify(body) });
   files[path] = { sha: r.content.sha, data };
 }
 async function saveBinary(path, base64, message) {
   let sha;
-  try { sha = (await gh(repoPath(`contents/${path}?ref=main`))).sha; } catch (e) { if (e.status !== 404) throw e; }
-  await gh(repoPath(`contents/${path}`), { method: "PUT", body: JSON.stringify({ message, content: base64, branch: "main", ...(sha ? { sha } : {}) }) });
+  try { sha = (await gh(repoPath(`contents/${path}?ref=${encodeURIComponent(BRANCH)}`))).sha; } catch (e) { if (e.status !== 404) throw e; }
+  await gh(repoPath(`contents/${path}`), { method: "PUT", body: JSON.stringify({ message, content: base64, branch: BRANCH, ...(sha ? { sha } : {}) }) });
 }
 async function dispatch(file, inputs) {
   await gh(repoPath(`actions/workflows/${file}/dispatches`), { method: "POST", body: JSON.stringify({ ref: "main", inputs }) });
 }
 async function runWorkflow(dry = false) {
+  if (TESTMODE) return;   // im Testmodus prüft der Testlauf selbst jede Minute
   await gh(repoPath("actions/workflows/check.yml/dispatches"),
            { method: "POST", body: JSON.stringify({ ref: "main", inputs: { dry_run: String(dry) } }) });
 }
 
 // ------------------------------------------------------------------ Daten
-let teams = [], settings = {}, state = { teams: {}, matches: {} }, stream = {};
+let teams = [], settings = {}, state = { teams: {}, matches: {} }, stream = {}, cancels = {};
 async function loadAll() {
-  [teams, settings, state, stream] = await Promise.all([
+  [teams, settings, state, stream, cancels] = await Promise.all([
     loadJson("config/teams.json", []), loadJson("config/settings.json", {}),
     loadJson("data/state.json", { teams: {}, matches: {} }), loadJson("config/stream.json", {}),
+    loadJson("config/cancel.json", {}),
   ]);
 }
 
@@ -297,7 +311,7 @@ function viewLogin(error = "") {
 // Lesende Abrufe je Recht; Schreibrechte lassen sich nicht gefahrlos testen
 async function checkAccess() {
   const tests = [
-    ["Contents", repoPath("contents/config/settings.json?ref=main")],
+    ["Contents", repoPath(`contents/config/settings.json?ref=${encodeURIComponent(BRANCH)}`)],
     ["Actions", repoPath("actions/workflows")],
     ["Secrets", repoPath("actions/secrets/public-key")],
   ];
@@ -347,7 +361,21 @@ function viewCast() {
     Ankündigung das Twitch-Logo, die Caster bekommen ihre Umfrage und der Observer eine Absage-Umfrage. Sagt er ab,
     wird das Logo durchgestrichen, die Caster-Umfrage geschlossen und Observer und Caster werden informiert.
     Hier kannst du den Stream auch von Hand festlegen.</p>
-    ${list.length ? list.map(([key, m]) => `
+    ${list.length ? list.map(([key, m]) => {
+      const off = m.called_off && m.called_off.ts === m.info.ts;
+      const pending = !off && cancels[key]?.ts === m.info.ts;
+      const oldOff = m.called_off && !off && !m.called_off.restored;
+      if (off || pending) return `
+      <div class="row">
+        <div class="top">
+          <div class="vs">${esc(m.info.team)} <span class="muted">vs.</span> ${esc(m.info.opp)}</div>
+          <span class="tag bad">${off ? "Abgesagt – wartet auf neuen Termin" : "Absage läuft …"}</span>
+        </div>
+        <div class="muted"><s>${esc(m.info.title)} · ${esc(m.info.when)} Uhr</s> · <a href="${esc(m.info.url)}" target="_blank" rel="noopener">Match</a></div>
+        <div class="small muted" style="margin-top:6px">${off ? "Ankündigung zeigt die Absage, Observer und Caster sind informiert. Sobald die Teams einen neuen Termin bestätigt haben, kündigt der Bot ihn an."
+          : "Gespeichert. Der Bot ändert die Ankündigung beim nächsten Lauf (1–2 Minuten)."}</div>
+      </div>`;
+      return `
       <div class="row">
         <div class="top">
           <div class="vs">${esc(m.info.team)} <span class="muted">vs.</span> ${esc(m.info.opp)}</div>
@@ -355,6 +383,7 @@ function viewCast() {
             ? `<span class="tag bad">Stream abgesagt</span>` : `<span class="tag">kein Stream</span>`}
         </div>
         <div class="muted">${esc(m.info.title)} · ${esc(m.info.when)} Uhr · <a href="${esc(m.info.url)}" target="_blank" rel="noopener">Match</a></div>
+        ${oldOff ? `<div class="small" style="margin-top:4px">Neuer Termin nach Absage. Das Bild vermerkt den alten Termin bis 1 Std. danach.</div>` : ""}
         <div class="seg" data-key="${esc(key)}">
           <button data-v="auto" class="${mode(key) === "auto" ? "on" : ""}">Umfrage entscheidet</button>
           <button data-v="yes" class="${mode(key) === "yes" ? "on" : ""}">Stream ja</button>
@@ -364,11 +393,26 @@ function viewCast() {
         ${m.stream?.cast ? `<div class="small" style="margin-top:6px">Caster: ${m.stream.cast.names?.length
             ? m.stream.cast.names.map(esc).join(", ") : `${m.stream.cast.count || 0} Zusage(n)`}</div>` : ""}
         ${!m.stream?.poll ? `<div class="small muted" style="margin-top:6px">Keine Umfrage gestartet (Observer-Webhook fehlt?)</div>` : ""}
-      </div>`).join("") : `<p class="empty">Gerade ist kein Spiel angekündigt.</p>`}
+        <div class="actions" style="margin-top:10px"><button class="btn danger small" data-calloff="${esc(key)}">Ankündigung absagen</button></div>
+      </div>`; }).join("") : `<p class="empty">Gerade ist kein Spiel angekündigt.</p>`}
     ${ask.length ? `<h3>Warten auf deine Entscheidung</h3>
       <p class="muted small">Keine Termin-Einigung. Antwort per Reaktion in Discord (✅ ankündigen, ❌ nicht).</p>
       ${ask.map(([, m]) => `<div class="row">${esc(m.ask.label).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>").replace(/&lt;(https?:[^&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">Match</a>')}</div>`).join("")}` : ""}
     <p class="small muted" style="margin-top:24px">Stand vom letzten Bot-Lauf. Eine Auswahl wird sofort gespeichert, der Bot tauscht das Bild in 1–2 Minuten.</p>`;
+  document.querySelectorAll("[data-calloff]").forEach(b => b.onclick = async () => {
+    const key = b.dataset.calloff, m = state.matches[key];
+    if (!confirm(`${m.info.team} vs. ${m.info.opp} am ${m.info.when} Uhr absagen?\n\n` +
+        "Die Ankündigung wird zur Absage, Observer- und Caster-Umfragen werden geschlossen und beide Channels " +
+        "informiert. Den neuen Termin kündigt der Bot an, sobald die Teams ihn auf Prime League bestätigt haben.")) return;
+    b.disabled = true;
+    const next = { ...cancels, [key]: { ts: m.info.ts, at: new Date().toISOString() } };
+    try {
+      await saveJson("config/cancel.json", next, `Ankündigung ${m.info.team} vs. ${m.info.opp} im Panel abgesagt`);
+      cancels = next; await runWorkflow(false);
+      toast("Abgesagt – der Bot ändert die Ankündigung in 1–2 Minuten.");
+    } catch (e) { toast(`Fehler: ${e.message}`, true); b.disabled = false; return; }
+    viewCast();
+  });
   document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const key = seg.dataset.key, v = b.dataset.v;
     const next = { ...stream };
