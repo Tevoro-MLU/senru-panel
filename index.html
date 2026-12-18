@@ -627,6 +627,20 @@ async function saveSecret(env, value, done) {
 }
 
 // ------------------------------------------------------------------ Läufe
+// Funktionen des Vorschau-Tests (vorschau.py im Bot-Repo, Workflow vorschau.yml)
+const PREVIEWS = [
+  ["alle", "Alle Meldungen nacheinander"],
+  ["ankuendigung", "Ankündigung"],
+  ["stream", "Observer streamt / sagt ab"],
+  ["verschiebung", "Termin verschoben"],
+  ["rueckfrage", "Rückfrage ohne Einigung"],
+  ["auto", "Automatisch angekündigt"],
+  ["absage", "Absage und neuer Termin"],
+  ["ergebnis", "Ergebnis und Korrektur"],
+  ["nicht_angetreten", "Gegner nicht angetreten"],
+  ["null", "Ergebnis 0:0 mit Freigabe"],
+  ["hinweis", "Hinweis im Admin-Channel"],
+];
 async function viewRuns() {
   $("#main").innerHTML = `<h2>Läufe</h2>
     <p class="lead">Bis zur Season prüft der Bot nicht von selbst. Hier startest du einen Lauf von Hand.
@@ -637,15 +651,28 @@ async function viewRuns() {
       <button class="btn alt" id="test">Funktionstest starten</button>
       <button class="btn alt" id="reload">Neu laden</button>
     </div>
+    <h3>Vorschau-Test</h3>
+    <p class="lead">Postet ein Beispiel in die echten Channels, damit du siehst, wie die Meldung aussehen würde.
+      <b>Niemand wird gepingt:</b> statt der Erwähnung steht nur der Rollenname ohne @ (z.B. „Observer“),
+      jede Meldung trägt unten den Vermerk „🧪 Test“. Der Bot-Stand bleibt unberührt.</p>
+    <div class="actions">
+      <select id="vf" style="width:auto">${PREVIEWS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>
+      <button class="btn alt" id="preview">Vorschau senden</button>
+    </div>
     <h3>Letzte Läufe</h3><div id="runs"><p class="empty">Lade …</p></div>`;
   $("#run").onclick = async () => { try { await runWorkflow(false); toast("Lauf gestartet."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
   $("#dry").onclick = async () => { try { await runWorkflow(true); toast("Testlauf gestartet."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
   $("#test").onclick = async () => { try { await dispatch("tests.yml", {}); toast("Funktionstest gestartet (1–2 Minuten)."); setTimeout(viewRuns, 4000); } catch (e) { toast(e.message, true); } };
   $("#reload").onclick = async () => { await loadAll(); toast("Daten neu geladen."); viewRuns(); };
+  $("#preview").onclick = async () => {
+    const label = $("#vf").selectedOptions[0].textContent;
+    if (!confirm(`Vorschau „${label}“ jetzt in Discord posten? (ohne Ping, mit Test-Vermerk)`)) return;
+    try { await dispatch("vorschau.yml", { funktion: $("#vf").value }); toast("Vorschau gestartet (ca. 1–2 Minuten)."); setTimeout(viewRuns, 4000); }
+    catch (e) { toast(e.message, true); } };
   try {
-    // alle Workflows: Prüfung (automatisch alle 30 Min. oder von Hand) und Funktionstest
+    // alle Workflows: Prüfung (automatisch alle 30 Min. oder von Hand), Funktionstest, Vorschau-Test …
     const { workflow_runs } = await gh(repoPath("actions/runs?per_page=15"));
-    const kind = r => r.path?.endsWith("tests.yml") || r.name === "Funktionstest" ? "Funktionstest"
+    const kind = r => !r.path?.endsWith("check.yml") ? (r.name || "Test")
       : r.event === "schedule" ? "automatisch" : "von Hand";
     const word = r => r.status !== "completed" ? ["läuft …", ""] : r.conclusion === "success" ? ["ok", "ok"] : [r.conclusion === "cancelled" ? "abgebrochen" : "Fehler", "bad"];
     $("#runs").innerHTML = workflow_runs.map(r => { const [w, c] = word(r); const d = new Date(r.created_at);
