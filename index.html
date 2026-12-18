@@ -98,6 +98,15 @@
   ol.steps li { margin: 6px 0; }
   code { background: var(--pale); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
 
+  /* Linker Rand: unter welchem Link das Panel läuft und wann diese Version veröffentlicht wurde */
+  body { padding-left: 28px; }
+  .where { position: fixed; left: 0; top: 0; bottom: 0; width: 28px; z-index: 6; display: flex;
+           align-items: center; justify-content: center; writing-mode: vertical-rl; transform: rotate(180deg);
+           background: var(--navy); color: #fff; font: 600 13px "Saira C", "Arial Narrow", sans-serif;
+           letter-spacing: .4px; white-space: nowrap; overflow: hidden; text-decoration: none; cursor: copy; }
+  .where b { color: var(--sky); font-weight: 700; }
+  .where:hover { background: var(--blue); }
+
   nav .short { display: none; }
   .busy { display: inline-block; margin-left: 8px; color: var(--muted); }
   select { padding: 10px 11px; border: 1px solid #c5d0e0; border-radius: 5px; font: inherit; background: #fff; max-width: 520px; width: 100%; }
@@ -118,6 +127,11 @@
     .actions .btn { flex: 1 1 140px; }
     .seg { display: flex; }
     .seg button { flex: 1; }
+    body { padding-left: 0; }
+    .where { position: relative; z-index: 2; display: block; width: auto; writing-mode: horizontal-tb; transform: none;
+             background: none; color: var(--navy); font-size: 12px; margin-top: 3px; opacity: .85; white-space: normal; }
+    .where:hover { background: none; }
+    .where b { color: var(--navy); }
   }
 </style>
 </head>
@@ -125,6 +139,7 @@
 <header>
   <h1>Senru-Bot</h1>
   <div class="who" id="who"></div>
+  <a class="where" id="where" title="Klicken: Link kopieren"></a>
   <button class="out" id="logout" hidden>Abmelden</button>
 </header>
 <nav id="nav" hidden>
@@ -152,6 +167,22 @@ function toast(msg, err = false) {
   const t = $("#toast"); t.textContent = msg; t.className = err ? "err" : ""; t.style.display = "block";
   clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", err ? 7000 : 3500);
 }
+// Linker Rand: aktueller Link + Stand (Veröffentlichungszeit dieser Seite laut GitHub Pages)
+(function showWhere() {
+  const el = $("#where"), url = location.origin + location.pathname;
+  const shown = url.replace(/^https?:\/\//, "").replace(/\/(index\.html)?$/, "");
+  const t = new Date(document.lastModified);
+  const stand = isNaN(t) ? "" : t.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric",
+                                                             hour: "2-digit", minute: "2-digit" });
+  el.href = url;
+  el.innerHTML = `Panel-Link:&nbsp;<b>${esc(shown)}</b>${stand ? `&nbsp;&nbsp;·&nbsp;&nbsp;Stand ${esc(stand)} Uhr` : ""}`;
+  el.onclick = async e => {
+    e.preventDefault();
+    try { await navigator.clipboard.writeText(url); toast("Panel-Link kopiert: " + url); }
+    catch { toast("Panel-Link: " + url); }
+  };
+})();
+
 function b64encode(str) {
   const bytes = new TextEncoder().encode(str); let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
